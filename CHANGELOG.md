@@ -1,3 +1,8 @@
+## 1.3.9
+
+- Added cache-busting and HTML `Accept` header for the GitHub release-page fallback so a newly published version is detected immediately instead of a stale CDN redirect.
+- Retained the API rate-limit fallback and Kindle 4 MOBI contents target fix.
+
 ## 1.3.8
 
 - Fixed **Check for updates** when the GitHub API returns HTTP 403 rate-limit errors by falling back to the official GitHub releases page redirect.

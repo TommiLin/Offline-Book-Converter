@@ -1,6 +1,6 @@
 OFFLINE BOOK CONVERTER — Windows
 
-Version 1.3.8
+Version 1.3.9
 Setup completion: Launch Offline Book Converter is selected by default.
 Open app launches it and closes setup. Uncheck launch to use Close setup.
 View quick guide is optional and off by default. If Python is not installed,

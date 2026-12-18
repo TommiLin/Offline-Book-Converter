@@ -1,5 +1,5 @@
 """Opt-in GitHub Releases updater. Standard library only; no tokens stored."""
-import hashlib,json,re,urllib.request,urllib.error
+import hashlib,json,re,time,urllib.request,urllib.error
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -22,8 +22,9 @@ def github_url(url,repository=None):
     return url
 
 def request(url):
+    accept='application/vnd.github+json' if 'api.github.com/' in url else 'text/html' if '/releases/latest' in url else 'application/octet-stream'
     return urllib.request.urlopen(urllib.request.Request(url,headers={
-        'User-Agent':'OfflineBookConverter-Updater','Accept':'application/vnd.github+json' if 'api.github.com/' in url else 'application/octet-stream',
+        'User-Agent':'OfflineBookConverter-Updater','Accept':accept,
         'X-GitHub-Api-Version':'2022-11-28'}),timeout=25)
 
 def read_bytes(url,limit):
@@ -48,7 +49,7 @@ def release_info(data,repository,current):
 
 def latest_from_release_page(current):
     """Fallback that avoids GitHub API rate limits on shared networks."""
-    page='https://github.com/'+REPOSITORY+'/releases/latest'
+    page='https://github.com/'+REPOSITORY+'/releases/latest?cb='+str(int(time.time()*1000))
     try:
         with request(page) as response:
             final=response.geturl()
