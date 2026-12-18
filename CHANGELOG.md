@@ -1,3 +1,9 @@
+## 1.3.8
+
+- Fixed **Check for updates** when the GitHub API returns HTTP 403 rate-limit errors by falling back to the official GitHub releases page redirect.
+- Fallback still verifies the versioned installer entries in `SHA256SUMS.txt` and keeps SHA-256 verification before installation.
+- Retained the Kindle 4 MOBI contents target fix from 1.3.7.
+
 ## 1.3.7
 
 - Fixed raw MOBI 6 markup (`<p height=... width=...>`) appearing above the Contents heading when opening Go to → Contents on Kindle 4.

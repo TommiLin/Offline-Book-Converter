@@ -46,6 +46,37 @@ def release_info(data,repository,current):
     sums=github_url(assets['SHA256SUMS.txt'].get('browser_download_url',''),repository)
     return {'version':version,'name':installer,'url':url,'checksums_url':sums,'size':assets[installer].get('size',0),'repository':repository}
 
+def latest_from_release_page(current):
+    """Fallback that avoids GitHub API rate limits on shared networks."""
+    page='https://github.com/'+REPOSITORY+'/releases/latest'
+    try:
+        with request(page) as response:
+            final=response.geturl()
+    except urllib.error.HTTPError as error:
+        if error.code==404:raise NoPublishedRelease('No update release has been published yet.') from error
+        raise UpdateError('GitHub returned HTTP '+str(error.code)+'.') from error
+    except (urllib.error.URLError,TimeoutError,OSError) as error:
+        raise UpdateError('Could not reach GitHub. Check your connection and try again. Offline conversion is still available.') from error
+    parts=urlsplit(final)
+    prefix='/'+REPOSITORY+'/releases/tag/'
+    if parts.scheme!='https' or parts.hostname!='github.com' or not parts.path.startswith(prefix):
+        raise UpdateError('GitHub release page did not identify a stable release.')
+    tag=parts.path[len(prefix):].strip('/')
+    try:version_tuple(tag)
+    except UpdateError:raise UpdateError('GitHub release page returned an invalid version tag.') from None
+    if version_tuple(tag)<=version_tuple(current):return None
+    version=tag[1:]
+    installer='OfflineBookConverter-Setup-'+version+'.exe'
+    base='https://github.com/'+REPOSITORY+'/releases/download/'+tag+'/'
+    url=github_url(base+installer,REPOSITORY)
+    sums=github_url(base+'SHA256SUMS.txt',REPOSITORY)
+    try:checksum_for(read_bytes(sums,1024*1024),installer)
+    except urllib.error.HTTPError as error:
+        raise UpdateError('The latest release is incomplete: installer or SHA256SUMS.txt is missing.') from error
+    except (urllib.error.URLError,TimeoutError,OSError) as error:
+        raise UpdateError('Could not reach GitHub. Check your connection and try again. Offline conversion is still available.') from error
+    return {'version':version,'name':installer,'url':url,'checksums_url':sums,'size':0,'repository':REPOSITORY}
+
 def check_latest(current):
     repository=REPOSITORY
     try:
@@ -53,7 +84,7 @@ def check_latest(current):
         return release_info(json.loads(raw.decode('utf-8')),repository,current)
     except urllib.error.HTTPError as error:
         if error.code==404:raise NoPublishedRelease('No update release has been published yet.') from error
-        if error.code==403:raise UpdateError('GitHub refused this request or its request limit was reached. Try again later.') from error
+        if error.code==403:return latest_from_release_page(current)
         raise UpdateError('GitHub returned HTTP '+str(error.code)+'.') from error
     except (urllib.error.URLError,TimeoutError,OSError) as error:
         raise UpdateError('Could not reach GitHub. Check your connection and try again. Offline conversion is still available.') from error

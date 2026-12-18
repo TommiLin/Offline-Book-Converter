@@ -50,8 +50,41 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(u.check_latest('1.3.0')['version'],'1.4.0')
             read.assert_called_once_with('https://api.github.com/repos/'+u.REPOSITORY+'/releases/latest',2*1024*1024)
     def test_http_and_offline_errors(self):
-        for error in (urllib.error.HTTPError('url',404,'Not found',{},None),urllib.error.HTTPError('url',403,'Forbidden',{},None),urllib.error.URLError('offline')):
+        for error in (urllib.error.HTTPError('url',404,'Not found',{},None),urllib.error.HTTPError('url',500,'Server error',{},None),urllib.error.URLError('offline')):
             with patch.object(u,'read_bytes',side_effect=error),self.assertRaises(u.UpdateError):u.check_latest('1.3.0')
+    def test_rate_limit_falls_back_to_release_page(self):
+        class Page:
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def geturl(self):return 'https://github.com/'+u.REPOSITORY+'/releases/tag/v1.4.0'
+        limit=urllib.error.HTTPError('url',403,'rate limit',{},None)
+        checksum=(hashlib.sha256(b'exe').hexdigest()+'  OfflineBookConverter-Setup-1.4.0.exe\n').encode()
+        def read(url,max_size):
+            if 'api.github.com' in url:raise limit
+            self.assertIn('/releases/download/v1.4.0/SHA256SUMS.txt',url)
+            return checksum
+        with patch.object(u,'read_bytes',side_effect=read),patch.object(u,'request',return_value=Page()):
+            info=u.check_latest('1.3.0')
+            self.assertEqual(info['version'],'1.4.0')
+            self.assertEqual(info['name'],'OfflineBookConverter-Setup-1.4.0.exe')
+            self.assertEqual(info['url'],'https://github.com/'+u.REPOSITORY+'/releases/download/v1.4.0/OfflineBookConverter-Setup-1.4.0.exe')
+            self.assertIsNone(u.check_latest('1.4.0'))
+    def test_rate_limit_fallback_checks_assets_and_errors(self):
+        class Page:
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def geturl(self):return 'https://github.com/'+u.REPOSITORY+'/releases/tag/v1.4.0'
+        limit=urllib.error.HTTPError('url',403,'rate limit',{},None)
+        def read(url,max_size):
+            if 'api.github.com' in url:raise limit
+            raise urllib.error.HTTPError(url,404,'missing',{},None)
+        with patch.object(u,'read_bytes',side_effect=read),patch.object(u,'request',return_value=Page()),self.assertRaisesRegex(u.UpdateError,'incomplete'):
+            u.check_latest('1.3.0')
+        with patch.object(u,'read_bytes',side_effect=limit),patch.object(u,'request',side_effect=urllib.error.HTTPError('url',404,'missing',{},None)),self.assertRaises(u.NoPublishedRelease):
+            u.check_latest('1.3.0')
+        bad=Page();bad.geturl=lambda:'https://evil.test/releases/tag/v1.4.0'
+        with patch.object(u,'read_bytes',side_effect=limit),patch.object(u,'request',return_value=bad),self.assertRaises(u.UpdateError):
+            u.check_latest('1.3.0')
     def test_download_and_checksum(self):
         info=self.info();data=b'exe';checksum=(hashlib.sha256(data).hexdigest()+'  '+info['name']+'\n').encode();events=[]
         with patch.object(u,'read_bytes',return_value=checksum),patch.object(u,'request',return_value=Response(data)):
