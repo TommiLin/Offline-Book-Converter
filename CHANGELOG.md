@@ -1,3 +1,9 @@
+## 1.3.7
+
+- Fixed raw MOBI 6 markup (`<p height=... width=...>`) appearing above the Contents heading when opening Go to → Contents on Kindle 4.
+- MOBI 6 contents and chapter jump targets now start with a harmless separator byte before the target tag.
+- Kept existing conversion and update behavior.
+
 ## 1.3.6
 
 - Fixed updates to TommiLin/Offline-Book-Converter; removed repository settings and build overrides.

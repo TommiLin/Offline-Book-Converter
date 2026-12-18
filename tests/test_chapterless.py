@@ -53,6 +53,25 @@ class ChapterlessTests(unittest.TestCase):
         with zipfile.ZipFile(epub,'w') as z:
             z.writestr('mimetype','application/epub+zip');z.write(opf,'book.opf');z.write(self.folder/'book.xhtml','book.xhtml')
         with self.assertRaisesRegex(ValueError,'no readable content'):engine.verify_result(epub,[])
+    def test_mobi_targets_start_before_markup_tags(self):
+        import re
+        opf=self.source('<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><head/><docTitle><text>Chaptered story</text></docTitle><navMap><navPoint id="p1"><navLabel><text>Chapter 1</text></navLabel><content src="book.xhtml#c1"/></navPoint></navMap></ncx>')
+        (self.folder/'book.xhtml').write_text('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chaptered story</title></head><body><h1 id="c1">Chapter 1</h1><p>Body text.</p></body></html>',encoding='utf-8')
+        epub=self.folder/'chaptered.epub'
+        with zipfile.ZipFile(epub,'w') as z:
+            z.writestr('mimetype','application/epub+zip')
+            z.writestr('META-INF/container.xml','<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+            for name in ('book.opf','book.xhtml','toc.ncx'):z.write(self.folder/name,name)
+        output=self.folder/'chaptered.mobi'
+        engine.run({'input':str(epub),'output':str(output)})
+        from calibre.ebooks.mobi.reader.mobi6 import MobiReader
+        reader=MobiReader(str(output));reader.extract_text();raw=reader.mobi_html
+        guide=re.search(rb'<reference type="toc"[^>]*filepos=(\d+)',raw)
+        self.assertIsNotNone(guide)
+        offsets=[int(guide.group(1))]+[int(m.group(1)) for m in re.finditer(rb'<a filepos=(\d+)',raw)]
+        for offset in offsets:
+            self.assertIn(raw[offset:offset+1],(b'\n',b'\r',b' '))
+            self.assertEqual(raw[offset+1:offset+2],b'<')
 
 if __name__=='__main__':
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(ChapterlessTests))

@@ -23,6 +23,59 @@ def convert(src, dst, opts=()):
         main(['ebook-convert', str(src), str(dst), *opts])
     finally: os.chdir(previous)
 
+_mobi_targets_patched=False
+def patch_mobi_targets():
+    """Keep Kindle 4 MOBI 6 jump targets outside generated markup tags."""
+    global _mobi_targets_patched
+    if _mobi_targets_patched:return
+    from calibre.ebooks.oeb import base
+    from calibre.ebooks.mobi.writer2.serializer import Serializer
+    body_tag='{%s}body'%X
+    anchor_tag='{%s}a'%X
+    original_elem=Serializer.serialize_elem
+    def move_leading_anchors(parent):
+        for child in list(parent):move_leading_anchors(child)
+        for element in list(parent):
+            if not isinstance(element.tag,str):continue
+            if element.text is not None and element.text.strip():continue
+            children=list(element)
+            if not children:continue
+            first=children[0]
+            anchor_id=first.get('id') if first.tag==anchor_tag else None
+            if not anchor_id:continue
+            element.remove(first);first.set('name',anchor_id)
+            parent.insert(parent.index(element),first)
+    def serialize_item(self,item):
+        buf=self.buf
+        if not item.linear:self.breaks.append(buf.tell()-1)
+        body=item.data.find(body_tag)
+        if body is not None:move_leading_anchors(body)
+        offset=buf.tell()
+        self.id_offsets[base.urlnormalize(item.href)]=offset
+        # Old Kindle firmware may start a filepos jump one byte into the target.
+        buf.write(b'\n')
+        if item.is_section_start:buf.write(b'<a ></a> ')
+        if item.is_article_start:buf.write(b'<a ></a> <a ></a>')
+        if body is not None:
+            for elem in body:self.serialize_elem(elem,item)
+        if self.write_page_breaks_after_item:buf.write(b'<mbp:pagebreak/>')
+        if item.is_article_end:buf.write(b'<a ></a> <a ></a>')
+        if item.is_section_end:buf.write(b' <a ></a>')
+        self.anchor_offset=None
+    def serialize_elem(self,elem,item,*args,**kwargs):
+        anchor_id=elem.get('id') if isinstance(elem.tag,str) else None
+        if not anchor_id:return original_elem(self,elem,item,*args,**kwargs)
+        self.anchor_offset=None
+        key=base.urlnormalize('%s#%s'%(item.href,anchor_id))
+        existed=key in self.id_offsets
+        buf=self.buf;offset=buf.tell();buf.write(b'\n')
+        result=original_elem(self,elem,item,*args,**kwargs)
+        if not existed:self.id_offsets[key]=offset
+        return result
+    Serializer.serialize_item=serialize_item
+    Serializer.serialize_elem=serialize_elem
+    _mobi_targets_patched=True
+
 def local_target(base, href, root):
     url=urlsplit(href)
     if url.scheme or url.netloc: raise ValueError('External navigation target: '+href)
@@ -189,7 +242,9 @@ def run(job):
         entries,warnings,_=fix_book(opf,job.get('chapter_prefix',True))
         candidate=folder/('result'+output.suffix)
         options=['--no-chapters-in-toc','--chapter','/','--chapter-mark','none']
-        if output.suffix=='.mobi':options+=['--mobi-file-type','old','--output-profile','kindle','--no-inline-toc']
+        if output.suffix=='.mobi':
+            patch_mobi_targets()
+            options+=['--mobi-file-type','old','--output-profile','kindle','--no-inline-toc']
         elif output.suffix=='.azw3':options+=['--output-profile','kindle','--no-inline-toc']
         progress(40,'Building output book')
         convert(opf,candidate,options)

@@ -41,7 +41,7 @@ The build writes the setup EXE, portable ZIP, source ZIP, and SHA256SUMS.txt to 
 
 1. Extract the source ZIP and upload its contents to the root of the official repository, including .github/workflows/release.yml.
 2. To build from the browser, open **Actions**, select **Build and release Windows app**, and click **Run workflow**. Download and extract the **Windows-build** artifact after the run succeeds.
-3. In **Releases**, create a stable release and attach the four build files. For version 1.3.6, use the tag v1.3.6. If the workflow is enabled, temporarily disable it during manual publication to avoid a second attempt to publish the same tag, then re-enable it.
+3. In **Releases**, create a stable release and attach the four build files. For version 1.3.7, use the tag v1.3.7. If the workflow is enabled, temporarily disable it during manual publication to avoid a second attempt to publish the same tag, then re-enable it.
 4. For later releases, update the version in app/update_config.json and record the changes in CHANGELOG.md. Keep the release tag and the app version in sync. Pushing a matching tag with Git triggers the automatic build and release workflow.
 
 The updater needs the versioned setup EXE and its matching SHA256SUMS.txt from the same build.
